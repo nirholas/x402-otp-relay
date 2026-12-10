@@ -1,7 +1,7 @@
 {
   "name": "x402-otp-relay",
   "version": "0.1.0",
-  "description": "The 'code sent to your email' step, solved for agents — paid relay mailboxes, retrieved OTP codes returned in-response",
+  "description": "Self-hosted TypeScript server and SMTP relay that rents disposable email mailboxes to AI agents and returns the extracted OTP code, paid in USDC over x402 on Base or Solana",
   "type": "module",
   "license": "Apache-2.0",
   "author": "nirholas <nichxbt@gmail.com>",
@@ -22,7 +22,11 @@
     "smtp",
     "email",
     "verification-code",
-    "2fa"
+    "2fa",
+    "disposable-email",
+    "typescript",
+    "express",
+    "http-402"
   ],
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

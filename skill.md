@@ -35,7 +35,7 @@ The free `/messages` poll exists so you don't pay $0.002 repeatedly while waitin
 | field | type | meaning |
 |---|---|---|
 | `label` | string | Your own bookkeeping label, echoed back |
-| `ttlSeconds` | number | Requested lifetime. Minimum 60s, capped by the server's TTL (default 15 min) |
+| `ttlSeconds` | number | Requested lifetime in seconds. Values below 60 are raised to 60. Omitted, the server's default applies (15 minutes). The maximum is 24 hours, independent of the server default. |
 
 **Response 200**
 
@@ -140,7 +140,7 @@ Metadata only, no codes. **Poll this while waiting** — it's free — and pay f
 - Asset: **USDC** (6 decimals) on both rails.
 - Rails in every 402 `accepts` array:
   - `network: "base-sepolia"` (or `base`), payTo `0x40252CFDF8B20Ed757D61ff157719F33Ec332402`, facilitator `https://x402.org/facilitator`.
-  - `network: "solana"` (or `solana-devnet`), payTo `WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW`, facilitator `https://facilitator.payai.network`. `extra.feePayer` sponsors the SOL fee, so you need only USDC.
+  - `network: "solana"` (or `solana-devnet`), payTo `WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW`, facilitator `https://facilitator.payai.network`. `extra.feePayer` sponsors the SOL fee, so you need only USDC. It defaults to PayAI's devnet fee payer unless the operator sets `SOLANA_FEE_PAYER`.
 - Pay with `x402-fetch`, `@three-ws/x402-payment-modal`, or any x402 client.
 - The 200 carries `X-PAYMENT-RESPONSE` (base64 JSON) with rail, network, transaction and payer.
 

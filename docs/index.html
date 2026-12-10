@@ -3,8 +3,33 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>x402-otp-relay — disposable OTP mailboxes for agents</title>
-<meta name="description" content="Rent a disposable relay mailbox with x402, hand its address to whatever needs to email you a code, and poll for the extracted OTP. Real inbound SMTP, ranked extraction. USDC on Base or Solana.">
+<title>x402-otp-relay: disposable email mailboxes that return the OTP code, paid over x402</title>
+<meta name="description" content="x402-otp-relay is a self-hosted TypeScript server and SMTP relay that rents disposable mailboxes to AI agents ($0.01) and returns the extracted verification code ($0.002), paid in USDC over x402 on Base or Solana.">
+<link rel="canonical" href="https://nirholas.github.io/x402-otp-relay/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="x402-otp-relay">
+<meta property="og:title" content="x402-otp-relay: disposable email mailboxes that return the OTP code, paid over x402">
+<meta property="og:description" content="x402-otp-relay is a self-hosted TypeScript server and SMTP relay that rents disposable mailboxes to AI agents ($0.01) and returns the extracted verification code ($0.002), paid in USDC over x402 on Base or Solana.">
+<meta property="og:url" content="https://nirholas.github.io/x402-otp-relay/">
+<meta property="og:image" content="https://nirholas.github.io/x402-otp-relay/og.svg">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="x402-otp-relay: disposable email mailboxes that return the OTP code, paid over x402">
+<meta name="twitter:description" content="x402-otp-relay is a self-hosted TypeScript server and SMTP relay that rents disposable mailboxes to AI agents ($0.01) and returns the extracted verification code ($0.002), paid in USDC over x402 on Base or Solana.">
+<meta name="twitter:image" content="https://nirholas.github.io/x402-otp-relay/og.svg">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareSourceCode",
+  "name": "x402-otp-relay",
+  "description": "Self-hosted TypeScript Express server and SMTP relay that rents disposable email mailboxes to AI agents and returns the extracted one-time passcode, paid per request in USDC over the x402 protocol on Base or Solana.",
+  "codeRepository": "https://github.com/nirholas/x402-otp-relay",
+  "url": "https://nirholas.github.io/x402-otp-relay/",
+  "programmingLanguage": "TypeScript",
+  "license": "https://www.apache.org/licenses/LICENSE-2.0",
+  "author": { "@type": "Person", "name": "nirholas", "url": "https://github.com/nirholas" }
+}
+</script>
 <style>
   :root {
     --accent: #0052ff;
@@ -101,7 +126,8 @@
       <span class="pill">or <strong>USDC on Solana</strong></span>
       <span class="pill">Real inbound SMTP</span>
     </div>
-    <pre><code>npm install x402-otp-relay</code></pre>
+    <pre><code>git clone https://github.com/nirholas/x402-otp-relay
+cd x402-otp-relay &amp;&amp; npm install &amp;&amp; npm run dev</code></pre>
     <div class="cta">
       <a class="btn" href="https://github.com/nirholas/x402-otp-relay">GitHub</a>
       <a class="btn ghost" href="./tutorial.md">Tutorial</a>
@@ -111,7 +137,7 @@
   </header>
 
   <h2>The problem</h2>
-  <p>Half the internet's signup flows end the same way: <em>we've sent a code to your email</em>. An agent with a wallet and no inbox stops dead right there — not because the task is hard, but because there is nowhere for the email to go.</p>
+  <p>Half the internet's signup flows end the same way: <em>we've sent a code to your email</em>. An agent with a wallet and no inbox stops dead right there, not because the task is hard, but because there is nowhere for the email to go.</p>
   <p>This service is the inbox. Rent a mailbox for a cent, paste its address into the form, poll for the code.</p>
 
   <h2>Pricing</h2>
@@ -120,7 +146,7 @@
     <tbody>
       <tr><td><code>POST /mailbox</code></td><td class="price">$0.01</td><td>Signed <code>{ relayAddress, mailboxToken, expiry }</code></td></tr>
       <tr><td><code>GET /codes/:token</code></td><td class="price">$0.002</td><td>Codes from mail received so far, ranked with confidence and context</td></tr>
-      <tr><td><code>GET /messages/:token</code></td><td class="price">free</td><td>Message metadata, no codes — <strong>poll this while waiting</strong></td></tr>
+      <tr><td><code>GET /messages/:token</code></td><td class="price">free</td><td>Message metadata, no codes. <strong>Poll this while waiting</strong></td></tr>
       <tr><td><code>DELETE /mailbox/:token</code></td><td class="price">free</td><td>Release a mailbox early</td></tr>
       <tr><td><code>POST /verify</code></td><td class="price">free</td><td>Signature check on any record</td></tr>
     </tbody>
@@ -160,10 +186,10 @@
       </g>
     </svg>
   </div>
-  <p>The naive version — polling <code>/codes</code> once a second for thirty seconds — costs $0.06 and mostly buys empty arrays. The free metadata poll exists precisely so you don't.</p>
+  <p>The naive version, polling <code>/codes</code> once a second for thirty seconds, costs $0.06 and mostly buys empty arrays. The free metadata poll exists precisely so you don't.</p>
 
   <h2>Extraction is the hard part</h2>
-  <p>A verification email is a haystack full of numbers: order ids, years, prices, phone numbers, tracking codes, footer addresses. "First six digits wins" is wrong often enough to burn login attempts — and a wrong code sometimes locks the account.</p>
+  <p>A verification email is a haystack full of numbers: order ids, years, prices, phone numbers, tracking codes, footer addresses. "First six digits wins" is wrong often enough to burn login attempts, and a wrong code sometimes locks the account.</p>
   <pre><code>{
   "code": "481920",
   "kind": "numeric",
@@ -175,24 +201,24 @@
   <table>
     <thead><tr><th>Tier</th><th>Confidence</th><th>What it is</th></tr></thead>
     <tbody>
-      <tr><td>labelled</td><td class="price">0.9–0.95</td><td>Adjacent to "verification code", "one-time passcode", "your PIN" — the sender told us what it is</td></tr>
-      <tr><td>structural</td><td class="price">0.7–0.75</td><td>Standing alone on its own line, or code-shaped in the subject</td></tr>
-      <tr><td>magic link</td><td class="price">0.8</td><td>A URL whose path says verify/confirm/login — returned <strong>separately</strong>, since following one is a different action from typing a code</td></tr>
+      <tr><td>labelled</td><td class="price">0.9-0.95</td><td>Adjacent to "verification code", "one-time passcode", "your PIN": the sender told us what it is</td></tr>
+      <tr><td>structural</td><td class="price">0.7-0.75</td><td>Standing alone on its own line, or code-shaped in the subject</td></tr>
+      <tr><td>magic link</td><td class="price">0.8</td><td>A URL whose path says verify/confirm/login, returned <strong>separately</strong> since following one is a different action from typing a code</td></tr>
     </tbody>
   </table>
   <p>Everything is then filtered against the things that merely look like codes: years, prices (<code>$1234.56</code>), phone numbers, dates, order references, copyright footers, unsubscribe links, and digits that are part of a longer number. HTML-only mail is converted first, because plenty of senders never include a text part.</p>
 
   <h2>Real SMTP, not a webhook</h2>
-  <p>Mail arrives over actual SMTP, parsed with <code>mailparser</code> — MIME, quoted-printable, base64 and HTML-only all work. Point an MX record at it and real verification email lands here.</p>
+  <p>Mail arrives over actual SMTP, parsed with <code>mailparser</code>, so MIME, quoted-printable, base64 and HTML-only all work. Point an MX record at it and real verification email lands here.</p>
   <pre><code>relay.example.com.  IN  MX  10  smtp.example.com.</code></pre>
   <p>The address is a <strong>hash of the token</strong>, not the token:</p>
   <pre><code>POST /mailbox  →  relayAddress: otp-9dc876f944af47e6978c@relay.example.com   ← public
                   mailboxToken: cSrQEfBpVBX1nH2k…                            ← secret</code></pre>
   <p>That distinction matters. The address gets typed into someone else's form and ends up in their logs, their CRM, and probably a support ticket. It must not be the thing that can read the mailbox.</p>
-  <p>Unknown recipients get a <code>550</code>, message size is capped at 1 MB, and mailboxes expire — 15 minutes by default, longer than any OTP's own validity and short enough that this isn't a standing pile of other people's verification codes.</p>
+  <p>Unknown recipients get a <code>550</code>, message size is capped at 1 MB, and mailboxes expire: 15 minutes by default, longer than any OTP's own validity and short enough that this isn't a standing pile of other people's verification codes.</p>
 
   <div class="warn">
-    <p><strong>What this is not for.</strong> The service exists so an agent can complete a verification step for an account it is legitimately setting up or operating. Using a disposable relay to evade a service's identity requirements, create bulk fake accounts, or receive codes for an account that isn't yours is abuse — and in the last case, likely a crime. If you run a deployment, you can see every code that passes through it. Treat that accordingly, and set a short TTL.</p>
+    <p><strong>What this is not for.</strong> The service exists so an agent can complete a verification step for an account it is legitimately setting up or operating. Using a disposable relay to evade a service's identity requirements, create bulk fake accounts, or receive codes for an account that isn't yours is abuse, and in the last case likely a crime. If you run a deployment, you can see every code that passes through it. Treat that accordingly, and set a short TTL.</p>
   </div>
 
   <h2>Both rails, always</h2>
@@ -203,6 +229,10 @@
       <tr><td>Solana</td><td><code>solana</code> / <code>solana-devnet</code></td><td><code>WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW</code></td><td>PayAI</td></tr>
     </tbody>
   </table>
+
+  <div class="warn">
+    <p><strong>What the defaults really do.</strong> Base defaults to <code>base-sepolia</code> (testnet), Solana defaults to <strong>mainnet</strong>, and both pay-to addresses default to the x402 suite's public addresses, so set <code>PAY_TO_ADDRESS</code> and <code>SOLANA_PAY_TO_ADDRESS</code> before you expose it. The Solana 402 advertises PayAI's devnet fee payer unless you set <code>SOLANA_FEE_PAYER</code> (mainnet: <code>CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww</code>). Payment settles before the handler runs, so <code>GET /codes/:token</code> with an unknown token returns 404 after the $0.002 has settled: poll the free <code>/messages/:token</code> first. Set <code>SIGNING_SECRET</code>; the built-in default is public. Details in the <a href="https://github.com/nirholas/x402-otp-relay#payment-rails">README</a>.</p>
+  </div>
 
   <h2>Docs</h2>
   <div class="cards">

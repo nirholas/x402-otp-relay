@@ -18,7 +18,7 @@ Base URL: `http://localhost:4035` in dev.
 | field | type | notes |
 |---|---|---|
 | `label` | string | Your own bookkeeping label, echoed back |
-| `ttlSeconds` | number | Requested lifetime. Minimum 60s, capped by the server's TTL (default 900s) |
+| `ttlSeconds` | number | Requested lifetime in seconds. Values below 60 are raised to 60. Omitted, the server's default applies (15 minutes). The maximum is 24 hours, independent of the server default. |
 
 ```jsonc
 {

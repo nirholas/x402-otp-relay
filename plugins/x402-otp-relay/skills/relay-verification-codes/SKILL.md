@@ -11,7 +11,7 @@ Paying is irreversible. Before any paid call, show the user the route, price, ne
 
 ## Run the service
 
-From a clone (Node 18+):
+From a clone (Node `^22.20.0 || >=24.5.0`):
 
 ```bash
 git clone https://github.com/nirholas/x402-otp-relay
@@ -25,7 +25,7 @@ Environment (see `.env.example`): `RELAY_DOMAIN` (mailbox address domain), `SMTP
 
 | Route | Price | Notes |
 |---|---|---|
-| `POST /mailbox` | $0.01 | optional body `label`, `ttlSeconds` (min 60, capped by server TTL); returns `relayAddress` and `mailboxToken` |
+| `POST /mailbox` | $0.01 | optional body `label`, `ttlSeconds` (min 60, max 24 hours; omitted means the server default); returns `relayAddress` and `mailboxToken` |
 | `GET /codes/:token` | $0.002 | ranked `codes` plus `best` (top non-link candidate) and `links`; empty `codes` is a valid paid answer meaning mail has not arrived |
 | `GET /messages/:token` | free | message metadata and `messageCount`; poll this while waiting |
 | `DELETE /mailbox/:token` | free | release the mailbox when done |

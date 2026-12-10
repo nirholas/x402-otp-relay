@@ -38,7 +38,7 @@ Every 402 lists both; pick whichever wallet you hold.
 }
 ```
 
-`extra.feePayer` sponsors the SOL network fee, so a Solana payer needs **only USDC, no SOL**.
+`extra.feePayer` sponsors the SOL network fee, so a Solana payer needs **only USDC, no SOL**. The `2wKup…` value shown is what an unconfigured server advertises (PayAI's devnet fee payer); a mainnet deployment sets `SOLANA_FEE_PAYER`.
 
 ## 3. The loop — $0.012, not $0.06
 

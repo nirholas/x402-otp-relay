@@ -1,20 +1,20 @@
 # x402-otp-relay
 
-> The 'code sent to your email' step, solved for agents: paid relay mailboxes, retrieved OTP codes returned in-response
+> Self-hosted TypeScript server and SMTP relay that rents disposable email mailboxes to AI agents and returns the extracted one-time passcode, paid in USDC over x402 on Base or Solana. A mailbox costs $0.01 and reading its codes costs $0.002.
 
 x402-otp-relay is an open-source repository by nirholas, part of the three.ws ecosystem.
 
 ## Docs
 
 - [README](https://github.com/nirholas/x402-otp-relay/blob/HEAD/README.md): install, usage and reference
-- [The problem](https://github.com/nirholas/x402-otp-relay/blob/HEAD/README.md#the-problem)
-- [Why x402 for this](https://github.com/nirholas/x402-otp-relay/blob/HEAD/README.md#why-x402-for-this)
-- [Quickstart](https://github.com/nirholas/x402-otp-relay/blob/HEAD/README.md#quickstart)
+- [Install and run](https://github.com/nirholas/x402-otp-relay/blob/HEAD/README.md#install-and-run)
 - [API](https://github.com/nirholas/x402-otp-relay/blob/HEAD/README.md#api)
 - [Extraction is the hard part](https://github.com/nirholas/x402-otp-relay/blob/HEAD/README.md#extraction-is-the-hard-part)
 - [Real SMTP, not a webhook](https://github.com/nirholas/x402-otp-relay/blob/HEAD/README.md#real-smtp-not-a-webhook)
-- [Both rails, always](https://github.com/nirholas/x402-otp-relay/blob/HEAD/README.md#both-rails-always)
+- [Payment rails](https://github.com/nirholas/x402-otp-relay/blob/HEAD/README.md#payment-rails)
+- [Configuration](https://github.com/nirholas/x402-otp-relay/blob/HEAD/README.md#configuration)
 - [Use it as a library](https://github.com/nirholas/x402-otp-relay/blob/HEAD/README.md#use-it-as-a-library)
+- [FAQ](https://github.com/nirholas/x402-otp-relay/blob/HEAD/README.md#faq)
 - [AGENTS.md](https://github.com/nirholas/x402-otp-relay/blob/HEAD/AGENTS.md): guidance for coding agents
 - [Full text for LLMs](https://github.com/nirholas/x402-otp-relay/blob/HEAD/llms-full.txt): the README inlined
 

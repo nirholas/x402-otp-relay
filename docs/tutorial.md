@@ -13,7 +13,7 @@ npm install
 cp .env.example .env
 ```
 
-Node 18+.
+Node `^22.20.0 || >=24.5.0` and npm.
 
 ## 2. Run it
 
@@ -209,6 +209,7 @@ NETWORK=base
 SOLANA_NETWORK=mainnet-beta
 FACILITATOR_URL=https://facilitator.payai.network
 SOLANA_FACILITATOR_URL=https://facilitator.payai.network
+SOLANA_FEE_PAYER=CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww
 PAY_TO_ADDRESS=0xYourRealWallet
 SOLANA_PAY_TO_ADDRESS=YourRealSolanaWallet
 SIGNING_SECRET=$(openssl rand -hex 32)
@@ -218,6 +219,7 @@ MAILBOX_TTL_MS=600000
 Checklist:
 
 - **Port 25 needs privileges.** Grant them narrowly — `setcap cap_net_bind_service=+ep $(which node)` — or terminate on 25 at a proxy and forward to 2525. Don't run the whole thing as root.
+- **Set `SOLANA_FEE_PAYER`** to the fee payer your Solana facilitator lists for mainnet (PayAI: `CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww`, from its `/supported`). Unset, the 402 advertises PayAI's devnet fee payer.
 - **Set `SIGNING_SECRET`**, or records are signed with a public dev key and prove nothing.
 - **Keep the TTL short.** Ten minutes is plenty. Every extra minute is more of other people's codes sitting on your disk.
 - **Don't log message bodies.** The delivery log deliberately records subject and code count, not content. Keep it that way.

@@ -35,7 +35,7 @@
         "type": "object",
         "properties": {
           "label": { "type": "string", "description": "Your own bookkeeping label, echoed back." },
-          "ttlSeconds": { "type": "number", "description": "Requested lifetime. Minimum 60s, capped by the server's own TTL." }
+          "ttlSeconds": { "type": "number", "description": "Requested lifetime in seconds. Values below 60 are raised to 60. Omitted, the server's default applies (15 minutes). The maximum is 24 hours, independent of the server default." }
         }
       },
       "outputSchema": {
