@@ -53,14 +53,14 @@
     "@solana/web3.js": "^3.2.1",
     "@three-ws/x402-payment-modal": "^1.2.1",
     "dotenv": "^16.4.5",
-    "express": "^4.21.2",
+    "express": "^5.3.0",
     "mailparser": "^3.15.4",
     "smtp-server": "^3.21.11",
     "viem": "^2.58.10",
     "x402": "^1.2.0"
   },
   "devDependencies": {
-    "@types/express": "^4.17.21",
+    "@types/express": "^5.0.6",
     "@types/mailparser": "^3.10.0",
     "@types/node": "^26.6.11",
     "@types/smtp-server": "^3.5.10",
