@@ -19,7 +19,7 @@ cd x402-otp-relay && npm install
 npm run dev        # tsx src/server.ts, listens on :4035 (PORT overrides)
 ```
 
-Environment (see `.env.example`): `RELAY_DOMAIN` (mailbox address domain), `SMTP_PORT` (inbound SMTP, default 2525), `SMTP_HOST`, `MAILBOX_TTL_MS` (default 900000), `MAILBOX_FILE`, `SIGNING_SECRET`. Real mail only arrives if an MX record for `RELAY_DOMAIN` points at the SMTP listener. Payment settings: `PAY_TO_ADDRESS` (Base receive address), `SOLANA_PAY_TO_ADDRESS`, `NETWORK` (`base-sepolia` default, or `base`), `SOLANA_NETWORK`, `FACILITATOR_URL`, `PUBLIC_BASE_URL`. Set your own pay-to addresses to be paid yourself. `npm run build` then `npm start` runs the compiled server.
+Environment (see `.env.example`): `RELAY_DOMAIN` (mailbox address domain), `SMTP_PORT` (inbound SMTP, default 2525), `SMTP_HOST`, `MAILBOX_TTL_MS` (default 900000), `MAILBOX_FILE`, `SIGNING_SECRET`. Real mail only arrives if an MX record for `RELAY_DOMAIN` points at the SMTP listener. Payment settings: `PAY_TO_ADDRESS` (Base receive address), `SOLANA_PAY_TO_ADDRESS`, `NETWORK` (`base-sepolia` default, or `base`; Solana follows it: Devnet or mainnet), `SOLANA_NETWORK`, `FACILITATOR_URL` (one facilitator for both rails; x402.org on testnets, PayAI on mainnet by default), `PUBLIC_BASE_URL`. Set your own pay-to addresses to be paid yourself. `npm run build` then `npm start` runs the compiled server.
 
 ## Routes
 
@@ -34,7 +34,7 @@ Environment (see `.env.example`): `RELAY_DOMAIN` (mailbox address domain), `SMTP
 
 ## Paying
 
-An unpaid request to a paid route returns 402 with an `accepts` array listing both rails (USDC on Base or Solana). Sign the entry your wallet supports and retry with the base64 `X-PAYMENT` header. The settlement receipt is in the `X-PAYMENT-RESPONSE` header. The reference client is `examples/agent-client.ts` (`npm run client`), which uses `x402-fetch` with `PRIVATE_KEY` for a Base Sepolia wallet and `BASE_URL` (default `http://localhost:4035`).
+An unpaid request to a paid route returns 402 with an x402 v2 challenge in the `PAYMENT-REQUIRED` header (and the body): an `accepts` array listing both rails (USDC on Base or Solana, CAIP-2 networks). Sign the entry your wallet supports and retry with the base64 `PAYMENT-SIGNATURE` header. The payment settles only if the route answers below 400, so a 404 for an unknown token is not charged. The settlement receipt is in the `PAYMENT-RESPONSE` header. The reference client is `examples/agent-client.ts` (`npm run client`), which uses `@x402/fetch` with `PRIVATE_KEY` for a Base Sepolia wallet and `BASE_URL` (default `http://localhost:4035`).
 
 Confidence scores: 0.95 and 0.9 are `labelled` (a label such as "your verification code is" names it), 0.8 is a `magic-link` URL, 0.75 an `isolated-line`, 0.7 a code-shaped token in the subject. Read the `context` field when confidence is below 0.9. Following a magic link is a different action from typing a code, so decide that deliberately with the user.
 

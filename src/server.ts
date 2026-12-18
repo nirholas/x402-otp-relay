@@ -1,11 +1,12 @@
 import "dotenv/config";
 import express from "express";
 import { readFileSync } from "node:fs";
-import { activeRails, mountSolanaCheckout, paymentReceipt, paywall, usingSuiteDefaultPayTo } from "./payments.js";
+import { activeRails, facilitatorUrl, mountSolanaCheckout, paymentReceipt, paywall, usingSuiteDefaultPayTo } from "./payments.js";
 import { MailboxStore } from "./mailbox.js";
 import { SmtpRelay } from "./smtp.js";
 import { signed, verify } from "./sign.js";
 import { ROUTE_SCHEMAS } from "./schemas.js";
+import { liveManifest } from "./x402.js";
 
 /**
  * x402-otp-relay — the "we've emailed you a code" step, solved for agents.
@@ -54,7 +55,7 @@ const PRICES: Record<string, string> = {
 };
 
 // `schemas` publishes each paid route's request/response contract inside the 402
-// challenge (`accepts[].outputSchema`), so an agent that hits the paywall knows
+// challenge (the x402 v2 Bazaar extension, `extensions.bazaar`), so an agent that hits the paywall knows
 // how to call the route and what it will get back without reading the OpenAPI
 // document first. Generated from openapi.json — see src/schemas.ts.
 app.use(paywall(PRICES, { service: "x402-otp-relay", schemas: ROUTE_SCHEMAS }));
@@ -68,6 +69,9 @@ app.post("/mailbox", (req, res) => {
   const ttlMs = body.ttlSeconds ? Math.max(60_000, Number(body.ttlSeconds) * 1000) : undefined;
 
   const mailbox = store.create({ label: body.label, ttlMs });
+  // The payment settles after this answer; if it then fails to settle, the
+  // buyer gets a 402 instead of the token, so drop the unreachable mailbox.
+  res.locals.x402Rollback = () => store.release(mailbox.token);
   res.json({
     mailbox: signed({
       relayAddress: mailbox.address,
@@ -168,8 +172,24 @@ app.post("/verify", (req, res) => {
   res.json({ valid: verify(payload, signature) });
 });
 
-app.get("/.well-known/x402", (_req, res) => {
-  res.type("application/json").send(readFileSync("public/.well-known/x402", "utf8"));
+// Discovery manifest with the live rails (networks, payTo, facilitator), so it
+// never advertises a network or address this process would not accept.
+const manifest = JSON.parse(readFileSync("public/.well-known/x402", "utf8")) as Record<string, unknown>;
+app.get("/.well-known/x402", async (_req, res) => {
+  const doc = await liveManifest(manifest);
+  const live = (doc.payment as { rails: { rail: string; network: string; label: string; payTo: string }[] }).rails;
+  const accepts = ((doc.resources as { accepts?: { network: string; asset: string }[] }[] | undefined)?.[0]
+    ?.accepts ?? []) as { network: string; asset: string }[];
+  doc.rails = live.map((r) => ({
+    rail: r.rail,
+    network: r.network,
+    label: r.label,
+    asset: "USDC",
+    assetAddress: accepts.find((a) => a.network === r.network)?.asset,
+    payTo: r.payTo,
+    facilitator: facilitatorUrl(),
+  }));
+  res.type("application/json").send(JSON.stringify(doc, null, 2));
 });
 
 app.get("/health", (_req, res) => {
@@ -204,8 +224,9 @@ const server = app.listen(port, () => {
   console.log(`SMTP listening on port ${smtpPort} for @${relayDomain}`);
   console.log("\nPayment rails (client picks one):");
   for (const rail of activeRails()) {
-    console.log(`  ${rail.rail.padEnd(7)} ${rail.network.padEnd(14)} USDC → ${rail.payTo}`);
+    console.log(`  ${rail.rail.padEnd(7)} ${rail.network.padEnd(40)} USDC → ${rail.payTo}`);
   }
+  console.log(`  facilitator: ${facilitatorUrl()}`);
   if (usingSuiteDefaultPayTo()) {
     console.log("  note: using suite default payTo — set PAY_TO_ADDRESS / SOLANA_PAY_TO_ADDRESS to receive funds yourself");
   }

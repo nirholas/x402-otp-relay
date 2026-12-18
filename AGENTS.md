@@ -14,7 +14,8 @@ An Express service (TypeScript, HTTP port 4035) with a built-in inbound SMTP ser
 ## Repository layout
 
 - `src/server.ts`: routes, prices (`PRICES`) and the paywall wiring
-- `src/payments.ts`: dual-rail 402 challenge, facilitators, and verify plus settle before the handler runs
+- `src/payments.ts`: dual-rail x402 v2 paywall: 402 challenge, verify, then settle after the handler answers below 400
+- `src/x402.ts`: the shared x402 v2 protocol layer (headers, CAIP-2 networks, facilitator, Bazaar extension); copied verbatim across the suite, do not edit
 - `src/mailbox.ts`: `MailboxStore` (create, TTL, delivery, persistence) and `localPartFor`
 - `src/smtp.ts`: `SmtpRelay`, the inbound SMTP listener (550 for unknown recipients, 1 MB cap)
 - `src/extract.ts`: the OTP extractor (labelled, structural and magic-link tiers, false-positive filters)
@@ -45,9 +46,9 @@ There is no test or lint script: run `npm run build` (tsc) before you consider a
 ## Conventions
 
 - Keep `openapi.json`, `public/openapi.json`, `skill.md`, `public/.well-known/x402`, `docs/api.md` and `src/schemas.ts` consistent when a route or field changes.
-- Payment settles before the route handler runs (`src/payments.ts`), so any 4xx a paid handler returns after that point still costs the payer. Do not describe a paid route as "not charged on error" unless validation happens ahead of the paywall.
+- Payment is verified before the route handler runs and settled only after it answers below 400 (`src/payments.ts`), so a 4xx or 5xx from a paid handler is not charged. Inside the handler `paymentReceipt(res).transaction` is still `null`; the hash goes out in `PAYMENT-RESPONSE`. A handler that creates state can set `res.locals.x402Rollback` to undo it if settlement then fails.
 - Node range is `^22.20.0 || >=24.5.0` (`engines`).
-- Read `.env.example` and the README section "Payment rails" before changing network, facilitator or fee-payer handling: the defaults are testnet Base, mainnet Solana and a devnet fee payer.
+- Read `.env.example` and the README section "Payment rails" before changing network or facilitator handling: both rails default to testnets (Base Sepolia, Solana Devnet), one facilitator settles both, and the Solana fee payer comes from the facilitator's `/supported` list.
 
 - TypeScript runs in strict mode; do not loosen `tsconfig.json` to make an error go away.
 - `.env` files are gitignored; never commit credentials, and read configuration from environment variables.

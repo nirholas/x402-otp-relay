@@ -5,7 +5,7 @@ Three tools, and the middle one does the expensive thinking so the model doesn't
 ## Install
 
 ```bash
-npm install @modelcontextprotocol/sdk x402-fetch viem zod
+npm install @modelcontextprotocol/sdk @x402/fetch @x402/evm viem zod
 ```
 
 ## The server
@@ -15,14 +15,20 @@ npm install @modelcontextprotocol/sdk x402-fetch viem zod
 ```ts
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { wrapFetchWithPayment } from "x402-fetch";
+import { wrapFetchWithPayment, x402Client } from "@x402/fetch";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
 import { privateKeyToAccount } from "viem/accounts";
 import { z } from "zod";
 
 const BASE_URL = process.env.OTP_RELAY_URL ?? "http://localhost:4035";
 
 const account = privateKeyToAccount(process.env.PRIVATE_KEY as `0x${string}`);
-const pay = wrapFetchWithPayment(fetch, account, 50_000n);   // ≤ $0.05 per call
+const client = new x402Client().register("eip155:*", new ExactEvmScheme(account));
+// Refuse to sign anything above $0.05 per call (USDC atomic units, 6 decimals).
+client.onBeforePaymentCreation(async ({ selectedRequirements }) => {
+  if (BigInt(selectedRequirements.amount) > 50_000n) return { abort: true, reason: "over $0.05 per call" };
+});
+const pay = wrapFetchWithPayment(fetch, client);
 
 const server = new McpServer({ name: "x402-otp-relay", version: "0.1.0" });
 

@@ -34,11 +34,13 @@ Base URL: `http://localhost:4035` in dev.
     "signature": "…", "algorithm": "HMAC-SHA256"
   },
   "smtp": { "host": "relay.example.com", "port": 25 },
-  "paidWith": { "rail": "evm", "network": "base-sepolia", "transaction": "0x…" }
+  "paidWith": { "rail": "evm", "network": "eip155:84532", "transaction": null, "payer": "0x…", "amount": "10000" }
 }
 ```
 
 `relayAddress` is **public** — it's `otp-<sha256(token)[0:20]>@<domain>`. `mailboxToken` is the **credential**.
+
+`paidWith` describes the verified payment. The payment settles after the route answers, so `paidWith.transaction` is `null`; the transaction hash is in the `PAYMENT-RESPONSE` header (base64 JSON `{ success, transaction, network, payer }`). If settlement fails, you get a 402 instead of this body and the mailbox is released.
 
 ### `GET /codes/:token` — $0.002
 
@@ -70,7 +72,7 @@ Base URL: `http://localhost:4035` in dev.
 }
 ```
 
-An empty `codes` array is a **200**, not an error: the mailbox is live and the mail hasn't arrived. A **404** means the token is wrong or the mailbox expired.
+An empty `codes` array is a **200**, not an error: the mailbox is live and the mail hasn't arrived. A **404** means the token is wrong or the mailbox expired; it is not charged, because the payment settles only on an answer below 400.
 
 `codes` is de-duplicated across every message in the mailbox and sorted by confidence descending.
 
@@ -108,11 +110,11 @@ Metadata only. **Poll this while waiting** rather than paying repeatedly.
 
 | status | body | when |
 |---|---|---|
-| 402 | `{ x402Version, error, accepts[] }` | No/invalid/unsupported payment |
+| 402 | `{ x402Version: 2, error, resource, accepts[], extensions }` (also base64 in `PAYMENT-REQUIRED`) | No/invalid/unsupported payment, an x402 v1 `X-PAYMENT` header, or a failed settlement |
 | 400 | `BAD_REQUEST` | `/verify` without `payload` + `signature` |
-| 404 | `MAILBOX_NOT_FOUND` | Unknown or **expired** token |
-| 500 | `no_payment_rail` | No valid payTo on either rail |
-| 502 | `facilitator_unreachable` / `settlement_error` | Facilitator down; not charged |
+| 404 | `MAILBOX_NOT_FOUND` | Unknown or **expired** token; not charged |
+| 500 | `no_payment_rail` | No valid payTo on either rail, or none the facilitator settles |
+| 502 / 503 | `facilitator_unreachable` / `facilitator_unavailable` | Facilitator down; not charged |
 
 ---
 

@@ -26,8 +26,9 @@ x402-otp-relay on http://localhost:4035
 SMTP listening on port 2525 for @relay.localhost
 
 Payment rails (client picks one):
-  evm     base-sepolia   USDC → 0x40252CFDF8B20Ed757D61ff157719F33Ec332402
-  solana  solana         USDC → WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW
+  evm     eip155:84532                             USDC → 0x40252CFDF8B20Ed757D61ff157719F33Ec332402
+  solana  solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1  USDC → WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW
+  facilitator: https://x402.org/facilitator
 
 Mailbox TTL: 900s | live mailboxes: 0
 
@@ -47,12 +48,12 @@ curl -s localhost:4035/health | jq .smtp
 
 ```bash
 curl -s -X POST localhost:4035/mailbox -H 'content-type: application/json' -d '{}' \
-  | jq -r '.accepts[] | "\(.network)\t$\(.maxAmountRequired|tonumber/1000000)"'
+  | jq -r '.accepts[] | "\(.network)\t$\(.amount|tonumber/1000000)"'
 ```
 
 ```
-base-sepolia	$0.01
-solana	$0.01
+eip155:84532	$0.01
+solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1	$0.01
 ```
 
 ## 4. Rent a mailbox
@@ -120,7 +121,7 @@ Metadata only, no codes, **free**. Poll it until `messageCount > 0`, then pay on
 ## 7. Pay once for the code
 
 ```bash
-curl -s localhost:4035/codes/$TOKEN -H "X-PAYMENT: $X_PAYMENT" | jq .result.payload.codes
+curl -s localhost:4035/codes/$TOKEN -H "PAYMENT-SIGNATURE: $X_PAYMENT" | jq .result.payload.codes
 ```
 
 ```jsonc
@@ -205,11 +206,7 @@ smtp.example.com.   IN  A       203.0.113.10
 ```bash
 RELAY_DOMAIN=relay.example.com
 SMTP_PORT=25
-NETWORK=base
-SOLANA_NETWORK=mainnet-beta
-FACILITATOR_URL=https://facilitator.payai.network
-SOLANA_FACILITATOR_URL=https://facilitator.payai.network
-SOLANA_FEE_PAYER=CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww
+NETWORK=base                 # Solana follows: mainnet, settled by PayAI by default
 PAY_TO_ADDRESS=0xYourRealWallet
 SOLANA_PAY_TO_ADDRESS=YourRealSolanaWallet
 SIGNING_SECRET=$(openssl rand -hex 32)
@@ -219,7 +216,7 @@ MAILBOX_TTL_MS=600000
 Checklist:
 
 - **Port 25 needs privileges.** Grant them narrowly — `setcap cap_net_bind_service=+ep $(which node)` — or terminate on 25 at a proxy and forward to 2525. Don't run the whole thing as root.
-- **Set `SOLANA_FEE_PAYER`** to the fee payer your Solana facilitator lists for mainnet (PayAI: `CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww`, from its `/supported`). Unset, the 402 advertises PayAI's devnet fee payer.
+- **Check the facilitator.** With `NETWORK=base` the default facilitator is `https://facilitator.payai.network`, and the server reads its `/supported` list at startup: the Solana fee payer comes from there, and a rail it cannot settle is left out of the 402. Set `FACILITATOR_URL` to use another one.
 - **Set `SIGNING_SECRET`**, or records are signed with a public dev key and prove nothing.
 - **Keep the TTL short.** Ten minutes is plenty. Every extra minute is more of other people's codes sitting on your disk.
 - **Don't log message bodies.** The delivery log deliberately records subject and code count, not content. Keep it that way.

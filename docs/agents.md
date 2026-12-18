@@ -20,25 +20,42 @@ Check that before renting. A relay whose SMTP is down sells you a mailbox nothin
 
 ## 2. Paying — either rail
 
-Every 402 lists both; pick whichever wallet you hold.
+Every 402 lists both; pick whichever wallet you hold. The challenge is x402 v2: base64 JSON in the `PAYMENT-REQUIRED` header, and the same object as the body.
 
 ```jsonc
 {
-  "x402Version": 1,
+  "x402Version": 2,
+  "error": "PAYMENT-SIGNATURE header is required",
+  "resource": { "url": "<BASE_URL>/mailbox", "description": "x402-otp-relay: POST /mailbox",
+                "mimeType": "application/json", "serviceName": "x402-otp-relay" },
   "accepts": [
-    { "scheme": "exact", "network": "base-sepolia", "maxAmountRequired": "10000",
-      "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402",
+    { "scheme": "exact", "network": "eip155:84532", "amount": "10000",
       "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+      "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402", "maxTimeoutSeconds": 60,
       "extra": { "name": "USDC", "version": "2" } },
-    { "scheme": "exact", "network": "solana", "maxAmountRequired": "10000",
-      "payTo": "WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW",
-      "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-      "extra": { "name": "USD Coin", "decimals": 6, "feePayer": "2wKup…" } }
-  ]
+    { "scheme": "exact", "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1", "amount": "10000",
+      "asset": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
+      "payTo": "WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW", "maxTimeoutSeconds": 60,
+      "extra": { "feePayer": "<the facilitator's fee payer>" } }
+  ],
+  "extensions": { "bazaar": { … } }
 }
 ```
 
-`extra.feePayer` sponsors the SOL network fee, so a Solana payer needs **only USDC, no SOL**. The `2wKup…` value shown is what an unconfigured server advertises (PayAI's devnet fee payer); a mainnet deployment sets `SOLANA_FEE_PAYER`.
+Networks are CAIP-2 ids: `eip155:84532` is Base Sepolia and `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` is Solana Devnet, the defaults. With `NETWORK=base` the server offers `eip155:8453` and `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp` (mainnet). `extra.feePayer` is the facilitator's fee payer, read from its `/supported` list; it pays the SOL network fee, so a Solana payer needs **only USDC, no SOL**.
+
+Sign with any x402 v2 client and resend the request with the `PAYMENT-SIGNATURE` header:
+
+```ts
+import { x402Client, wrapFetchWithPayment } from "@x402/fetch";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
+import { privateKeyToAccount } from "viem/accounts";
+
+const client = new x402Client().register("eip155:*", new ExactEvmScheme(privateKeyToAccount(KEY)));
+const pay = wrapFetchWithPayment(fetch, client);
+```
+
+The payment settles only if the route answers below 400, so a 404 for an unknown mailbox token costs nothing. The receipt (`success`, `transaction`, `network`, `payer`) comes back in the `PAYMENT-RESPONSE` header.
 
 ## 3. The loop — $0.012, not $0.06
 
@@ -123,18 +140,17 @@ The service exists so an agent can complete a verification step **for an account
 
 ## 9. Protocol version and schemas
 
-Every `accepts` entry carries `outputSchema.input` (how to build the request) and
-`outputSchema.output` (the JSON Schema of the 200 body), generated from
-`openapi.json`. A 402 is therefore enough on its own: pay, then call the route
-exactly as `input` describes and parse what `output` promises — no second fetch
-of the spec required.
+Every 402 carries the x402 v2 Bazaar extension, `extensions.bazaar`: `info.input`
+(how to build the request), `info.output` (an example 200 body) and `schema` (the
+JSON Schema of both), generated from `openapi.json`. A 402 is therefore enough on
+its own: pay, then call the route exactly as the input describes and parse what
+the output promises — no second fetch of the spec required.
 
-The challenges are **x402 v1** (`"x402Version": 1`), the version every deployed
-`x402-fetch` / `x402` client speaks today, including the examples in this repo.
-x402 v2 — CAIP-2 network ids, and `extensions.bazaar.schema` in place of
-`accepts[].outputSchema` — is a planned future upgrade for agentcash
-compatibility. Until then, a v2-only client should treat this service as v1;
-nothing else about the flow changes.
+The challenges are **x402 v2** (`"x402Version": 2`): CAIP-2 network ids, the
+challenge in `PAYMENT-REQUIRED`, the payment in `PAYMENT-SIGNATURE` and the
+receipt in `PAYMENT-RESPONSE`. x402 v1 clients (`x402-fetch`, `x402-axios` 1.x)
+send an `X-PAYMENT` header; this server answers that with a 402 asking for
+`PAYMENT-SIGNATURE`. Use a v2 client such as `@x402/fetch`.
 
 ## 10. Getting listed
 - **[x402scan.com](https://x402scan.com)** — point it at your `/.well-known/x402`.

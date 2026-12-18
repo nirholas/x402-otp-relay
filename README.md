@@ -23,7 +23,7 @@ curl -s localhost:4035/health | jq '{smtp, mailboxes}'
 curl -si -X POST localhost:4035/mailbox
 ```
 
-The second call answers `402 Payment Required` with `{"x402Version":1,"error":"X-PAYMENT header is required","accepts":[...]}`, one `accepts` entry per rail (`maxAmountRequired` `"10000"` is $0.01 in USDC base units).
+The second call answers `402 Payment Required` with a `PAYMENT-REQUIRED` header (base64 JSON) and the same object as the body: `{"x402Version":2,"error":"PAYMENT-SIGNATURE header is required","resource":{...},"accepts":[...],"extensions":{...}}`, one `accepts` entry per rail (`amount` `"10000"` is $0.01 in USDC atomic units).
 
 To run the whole cycle (rent, deliver a real email to the SMTP port, poll for free, pay for the code) with a funded Base Sepolia wallet, start the server and run this in another terminal. Testnet USDC comes from [faucet.circle.com](https://faucet.circle.com):
 
@@ -122,23 +122,20 @@ Unknown recipients get a `550`, messages are capped at 1 MB, each mailbox keeps 
 
 ## Payment rails
 
-Every paid route answers an unpaid request with a `402` whose `accepts[]` has one entry per configured rail, and the client picks one: USDC on Base or USDC on Solana. The client retries with the `X-PAYMENT` header, and the server verifies **and settles** the payment with that rail's facilitator **before** the route handler runs (`src/payments.ts`), then returns the receipt in `X-PAYMENT-RESPONSE` and in `paidWith`.
+The server speaks x402 v2. Every paid route answers an unpaid request with a `402` whose `PAYMENT-REQUIRED` header (and JSON body) lists one `accepts[]` entry per rail, and the client picks one: USDC on Base or USDC on Solana. Networks are CAIP-2 ids. The client retries with the `PAYMENT-SIGNATURE` header; the server verifies the payment with the facilitator, runs the route, and settles only if the route answered below 400 (`src/payments.ts`). The settlement receipt (`success`, `transaction`, `network`, `payer`) comes back in the `PAYMENT-RESPONSE` header. The body's `paidWith` carries the rail, network, payer, amount and asset; its `transaction` is `null` because the payment settles after the body is written, so read the hash from `PAYMENT-RESPONSE`.
 
-What the defaults really do (code read 2026-12-10, facilitator lists fetched the same day):
+What the defaults do:
 
-- **Base** defaults to `base-sepolia` (testnet) with the facilitator `https://x402.org/facilitator`. `NETWORK=base` selects mainnet.
-- **Solana** defaults to **mainnet** (`solana`) with the facilitator `https://facilitator.payai.network`. Only the exact value `SOLANA_NETWORK=devnet` selects `solana-devnet`; any other value, including the `mainnet-beta` that `.env.example` shows, means mainnet.
-- A default install therefore offers a testnet Base rail next to a mainnet Solana rail. A client that pays the Solana entry moves real USDC to `SOLANA_PAY_TO_ADDRESS`, which defaults to a public receive address of the x402 suite, not yours. Set both `PAY_TO_ADDRESS` and `SOLANA_PAY_TO_ADDRESS` before you expose the server. The startup banner prints a note while a default is active.
-- The two facilitators are not interchangeable. `https://x402.org/facilitator/supported` lists only test networks (Base Sepolia, Solana devnet and a few others). `https://facilitator.payai.network/supported` lists x402 v1 `exact` for `base`, `base-sepolia`, `solana` and `solana-devnet` (and other EVM chains). So one public facilitator, PayAI, can settle both of this server's rails, including mainnet. For Base mainnet set `NETWORK=base` and `FACILITATOR_URL=https://facilitator.payai.network`, and check the `/supported` list of whichever facilitator you pick before going live.
-- **The Solana entry advertises a devnet fee payer by default.** The 402 carries `extra: { name, decimals, feePayer, amount }`, which x402 1.x Solana clients read as the account that pays the network fee. With no `SOLANA_FEE_PAYER` set, `feePayer` is `2wKupLR9q6wXYppw8Gr2NvWxKBUqm4PPJKkQfoxHDBg4`, which PayAI lists for `solana-devnet`, while the default network is mainnet, where PayAI lists `CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww`. For mainnet Solana set `SOLANA_FEE_PAYER=CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww`, and for devnet leave it unset or use the devnet value. Facilitators publish their fee payer in `/supported`, so re-read it before you rely on this value. This has not been tested with a mainnet payment against the default challenge.
-- **Payment is settled before the handler runs, so a paid request can still fail.** `GET /codes/:token` with an unknown or expired token returns `404 MAILBOX_NOT_FOUND` after the $0.002 has settled. Poll the free `GET /messages/:token` first (it returns the same 404 without charging) and only pay for `/codes` when it reports `messageCount > 0`.
+- **Both rails default to testnets.** Base defaults to Base Sepolia (`eip155:84532`); `NETWORK=base` selects Base mainnet (`eip155:8453`). Solana follows the Base side unless `SOLANA_NETWORK` is set: Solana Devnet (`solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1`) with Base Sepolia, Solana mainnet (`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`) with Base.
+- **One facilitator settles both rails.** Unset, `FACILITATOR_URL` is `https://x402.org/facilitator` on testnets (it lists only test networks) and `https://facilitator.payai.network` on mainnet (free, no API key). At startup the server reads the facilitator's `/supported` list and drops any rail it cannot settle, so a 402 never offers a network that would fail.
+- **The Solana fee payer comes from the facilitator.** The Solana entry's `extra.feePayer` is the account the facilitator lists in `/supported`, so it always matches the facilitator in use. The buyer needs USDC only, no SOL.
+- Both pay-to addresses default to public receive addresses of the x402 suite, not yours. Set `PAY_TO_ADDRESS` and `SOLANA_PAY_TO_ADDRESS` before you expose the server. The startup banner prints a note while a default is active.
+- **Errors are not charged.** The payment settles only when the route answers below 400, so `GET /codes/:token` with an unknown or expired token returns `404 MAILBOX_NOT_FOUND` and the $0.002 is not taken. If settlement fails after the route ran, the buyer gets a 402 instead of the answer, and a mailbox created by that `POST /mailbox` is released again. An empty `codes` list from a live mailbox is a 200 and is charged, so poll the free `GET /messages/:token` first and pay for `/codes` when it reports `messageCount > 0`.
 
-A mainnet configuration for both rails, using the PayAI facilitator, looks like this:
+A mainnet configuration for both rails (Base and Solana mainnet, settled by the PayAI facilitator by default) looks like this:
 
 ```bash
 NETWORK=base
-FACILITATOR_URL=https://facilitator.payai.network
-SOLANA_FEE_PAYER=CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww
 PAY_TO_ADDRESS=0xYourBaseAddress
 SOLANA_PAY_TO_ADDRESS=YourSolanaAddress
 SIGNING_SECRET=$(openssl rand -hex 32)
@@ -154,11 +151,9 @@ Copy `.env.example` to `.env`. Everything is optional.
 |---|---|---|
 | `PAY_TO_ADDRESS` | suite public Base address | USDC receive address on Base |
 | `SOLANA_PAY_TO_ADDRESS` | suite public Solana address | USDC receive address on Solana |
-| `NETWORK` | `base-sepolia` | `base-sepolia` or `base` |
-| `SOLANA_NETWORK` | mainnet (`solana`) | `devnet` selects `solana-devnet` |
-| `FACILITATOR_URL` | `https://x402.org/facilitator` | Facilitator for the Base rail |
-| `SOLANA_FACILITATOR_URL` | `https://facilitator.payai.network` | Facilitator for the Solana rail |
-| `SOLANA_FEE_PAYER` | PayAI's devnet fee payer | Fee payer advertised in the Solana 402 (set it to the mainnet one, see above) |
+| `NETWORK` | `base-sepolia` | `base-sepolia` or `base`, or a CAIP-2 id (`eip155:84532`, `eip155:8453`) |
+| `SOLANA_NETWORK` | follows `NETWORK` | `devnet` or `mainnet-beta`, or a CAIP-2 id. Unset: Devnet with Base Sepolia, mainnet with Base |
+| `FACILITATOR_URL` | x402.org on testnets, PayAI on mainnet | One facilitator verifies and settles both rails |
 | `RELAY_DOMAIN` | `relay.localhost` | Domain of issued addresses. Its MX record must point at this server for real mail |
 | `SMTP_PORT` | `2525` | Inbound SMTP port. Real mail needs 25 (root or `CAP_NET_BIND_SERVICE`) |
 | `SMTP_HOST` | all interfaces | Bind address for the SMTP listener |
@@ -207,7 +202,7 @@ The service exists so an agent can complete a verification step **for an account
 - [skill.md](skill.md): agent-facing contract with routes, prices, confidence scores and the $0.012 loop.
 - [/.well-known/x402](public/.well-known/x402): machine-readable payment manifest with input and output schemas, for indexers such as [x402scan.com](https://x402scan.com) and [agentic.market](https://agentic.market).
 - [openapi.json](openapi.json): OpenAPI 3.1 including the 402 response.
-- [examples/mcp-tool.md](examples/mcp-tool.md): the rent, wait, read cycle as Claude tools. [examples/agent-client.ts](examples/agent-client.ts) runs it with `x402-fetch` on the Base rail.
+- [examples/mcp-tool.md](examples/mcp-tool.md): the rent, wait, read cycle as Claude tools. [examples/agent-client.ts](examples/agent-client.ts) runs it with `@x402/fetch` on the Base rail.
 - [docs/agents.md](docs/agents.md): agent guide. Coding agents: see [AGENTS.md](AGENTS.md). A Claude Code plugin with a skill for these routes is in `plugins/x402-otp-relay`.
 
 ## FAQ
@@ -226,11 +221,11 @@ No. The server speaks SMTP itself. For real mail you need a domain you control, 
 
 ### Am I charged if the mailbox does not exist or no mail arrived?
 
-An empty `codes` list from a live mailbox is a valid paid answer, so yes. An unknown or expired token on `GET /codes/:token` also returns a 404 after the payment has settled, because the paywall settles before the handler. Poll `GET /messages/:token` (free, same 404) first. A payment the facilitator rejects never reaches the handler and returns a 402 again.
+An empty `codes` list from a live mailbox is a valid paid answer, so yes. An unknown or expired token on `GET /codes/:token` returns a 404 and is not charged: the paywall settles only after the route answered below 400. Polling `GET /messages/:token` (free) first is still the cheap way to wait for mail. A payment the facilitator rejects never reaches the handler and returns a 402 again.
 
 ### Which chains and wallets work?
 
-USDC on Base (`base-sepolia` by default, `base` with `NETWORK=base`) and on Solana (mainnet by default, `solana-devnet` with `SOLANA_NETWORK=devnet`). Agents use any x402 v1 client, for example `x402-fetch`. Read "Payment rails" for the facilitator and fee payer settings each network needs.
+USDC on Base and on Solana. Both default to testnets: Base Sepolia and Solana Devnet; `NETWORK=base` switches both rails to mainnet. Agents use any x402 v2 client, for example `@x402/fetch` with `@x402/evm` or `@x402/svm`. Read "Payment rails" for the facilitator each network uses.
 
 ### How long does a mailbox live, and how many emails does it hold?
 

@@ -11,8 +11,10 @@
  * record for RELAY_DOMAIN points here and the mail arrives on its own.
  */
 import net from "node:net";
+import { decodePaymentRequiredHeader, decodePaymentResponseHeader } from "@x402/core/http";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
+import { wrapFetchWithPayment, x402Client } from "@x402/fetch";
 import { privateKeyToAccount } from "viem/accounts";
-import { wrapFetchWithPayment, decodeXPaymentResponse } from "x402-fetch";
 
 const BASE_URL = process.env.BASE_URL ?? "http://localhost:4035";
 const SMTP_HOST = process.env.SMTP_HOST ?? "127.0.0.1";
@@ -30,24 +32,23 @@ if (challenge.status !== 402) {
   process.exit(1);
 }
 
-const { accepts } = (await challenge.json()) as {
-  accepts: { network: string; maxAmountRequired: string; payTo: string }[];
-};
+// x402 v2: the challenge is base64 JSON in the PAYMENT-REQUIRED header (the
+// body carries the same object).
+const { accepts } = decodePaymentRequiredHeader(challenge.headers.get("PAYMENT-REQUIRED") ?? "");
 
 console.log("402 Payment Required — this service accepts:");
 for (const accept of accepts) {
-  console.log(
-    `  ${accept.network.padEnd(14)} $${(Number(accept.maxAmountRequired) / 1e6).toFixed(3)} USDC → ${accept.payTo}`,
-  );
+  console.log(`  ${accept.network.padEnd(42)} $${(Number(accept.amount) / 1e6).toFixed(3)} USDC → ${accept.payTo}`);
 }
 
 if (!process.env.PRIVATE_KEY) {
-  console.log("\nSet PRIVATE_KEY (a funded base-sepolia wallet) to rent a mailbox and read a code.");
+  console.log("\nSet PRIVATE_KEY (a funded Base Sepolia wallet) to rent a mailbox and read a code.");
   process.exit(0);
 }
 
 const account = privateKeyToAccount(process.env.PRIVATE_KEY as `0x${string}`);
-const pay = wrapFetchWithPayment(fetch, account);
+const client = new x402Client().register("eip155:*", new ExactEvmScheme(account));
+const pay = wrapFetchWithPayment(fetch, client);
 
 // ── 2. Rent a mailbox ($0.01) ───────────────────────────────────────────────
 const rented = await pay(`${BASE_URL}/mailbox`, {
@@ -61,8 +62,8 @@ const { mailbox } = (await rented.json()) as {
 };
 const { relayAddress, mailboxToken, expiry } = mailbox.payload;
 
-const receiptHeader = rented.headers.get("x-payment-response");
-if (receiptHeader) console.log("\nX-PAYMENT-RESPONSE:", decodeXPaymentResponse(receiptHeader));
+const receiptHeader = rented.headers.get("PAYMENT-RESPONSE");
+if (receiptHeader) console.log("\nPAYMENT-RESPONSE:", decodePaymentResponseHeader(receiptHeader));
 
 console.log(`\nMailbox rented:`);
 console.log(`  address (public) ${relayAddress}      ← paste this into the signup form`);
@@ -171,23 +172,21 @@ async function sendMail(to: string, raw: string): Promise<void> {
 
 // ── Paying on Solana instead ────────────────────────────────────────────────
 //
-// The same 402 also offers `network: "solana"`. Build an SPL USDC
-// transferChecked to `payTo` — the facilitator's `extra.feePayer` sponsors the
-// SOL fee, so no SOL is needed — sign it, and send the base64 payload:
+// The same 402 also offers a Solana entry (`solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1`,
+// Solana Devnet, by default). Register the official SVM scheme next to (or
+// instead of) the EVM one; the client picks whichever rail it has a signer for.
+// The facilitator's fee payer (`extra.feePayer`) covers the SOL network fee, so
+// the buyer needs USDC only.
 //
-//   import { prepareSolanaCheckout, encodeX402Payment }
-//     from "@three-ws/x402-payment-modal/server";
+//   import { ExactSvmScheme } from "@x402/svm/exact/client";
+//   import { createKeyPairSignerFromBytes } from "@solana/kit";
+//   import { base58 } from "@scure/base";
 //
-//   const accept = accepts.find(a => a.network.startsWith("solana"))!;
-//   const { tx_base64 } = await prepareSolanaCheckout({ accept, buyer: wallet.publicKey.toBase58() });
-//   const signedTx = await wallet.signTransaction(tx_base64);
-//   const { x_payment } = encodeX402Payment({ accept, signedTxBase64: signedTx, resourceUrl });
-//   await fetch(resourceUrl, { method: "POST", headers: { "X-PAYMENT": x_payment } });
+//   const signer = await createKeyPairSignerFromBytes(base58.decode(process.env.SOLANA_PRIVATE_KEY!));
+//   const client = new x402Client()
+//     .register("eip155:*", new ExactEvmScheme(account))
+//     .register("solana:*", new ExactSvmScheme(signer));
+//   const pay = wrapFetchWithPayment(fetch, client);
 //
-// Or with x402-fetch, pass a multi-network signer and let it choose:
-//
-//   import { createSigner } from "x402-fetch";
-//   const pay = wrapFetchWithPayment(fetch, {
-//     evm: await createSigner("base-sepolia", process.env.EVM_KEY!),
-//     svm: await createSigner("solana", process.env.SOLANA_KEY!),
-//   });
+// In a browser with Phantom, @three-ws/x402-payment-modal builds and signs the
+// SPL transfer for you (see mountSolanaCheckout in src/payments.ts).

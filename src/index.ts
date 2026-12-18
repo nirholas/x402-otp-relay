@@ -58,6 +58,7 @@ export {
   DEFAULT_SOLANA_PAY_TO,
   type PaymentReceipt,
   type PaywallOptions,
+  type PricedRoute,
   type RailInfo,
   type RoutePrices,
   type RouteSchema,
